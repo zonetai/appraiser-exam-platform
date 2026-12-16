@@ -11,7 +11,7 @@ const p = (n) => String(n).padStart(2, '0');
 const v = `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}${p(d.getHours())}${p(d.getMinutes())}`;
 const html = fs.readFileSync(file, 'utf8');
 let n = 0;
-const out = html.replace(/((?:href|src)=")(style\.css|config\.js|client-api\.js|grader\.js|app\.js)(?:\?v=\d+)?(")/g, (_, a, name, b) => { n++; return `${a}${name}?v=${v}${b}`; });
-if (n !== 5) { console.error(`預期更新 5 個資源連結，實際 ${n} 個；請檢查 public/index.html`); process.exit(1); }
+const out = html.replace(/((?:href|src)=")(style\.css|config\.js|client-api\.js|grader\.js|isle\.js|app\.js)(?:\?v=\d+)?(")/g, (_, a, name, b) => { n++; return `${a}${name}?v=${v}${b}`; });
+if (n !== 6) { console.error(`預期更新 6 個資源連結，實際 ${n} 個；請檢查 public/index.html`); process.exit(1); }
 fs.writeFileSync(file, out, 'utf8');
 console.log(`index.html 資源版本號 → ${v}`);

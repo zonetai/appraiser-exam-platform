@@ -143,12 +143,17 @@ supabase secrets set ANTHROPIC_API_KEY=<金鑰> --project-ref <專案代碼>
 
 ## 最新政策動態：價值島每日觀測
 
-「政策動態」頁上方與首頁的最新快訊，來自事務所製作的[價值島](https://zonetai.com/value-isle/daily.html)（repo：zonetai/value-isle）。訪客開啟頁面時直接讀取它的 `assets/daily.js`，價值島每日更新，本站不必重新部署就會跟著更新。
+「政策動態」頁上方、首頁與猜題頁的時事，來自事務所製作的[價值島](https://zonetai.com/value-isle/daily)（repo：zonetai/value-isle）。訪客開啟頁面時直接讀取該 repo 的 `data/daily.ts`（價值島每天 06:00、17:30 排程只改這個檔），所以本站不必重新部署就會跟著更新。
 
-- 預設顯示「政策氣候」層，可切換個別條件、市場潮位、國際海象；候選人政見預設收起。
-- 讀不到資料時只顯示前往價值島的連結，不影響其他功能。
+- 資料來源：`https://raw.githubusercontent.com/zonetai/value-isle/main/data/daily.ts`，讀不到時改讀 jsDelivr 的同一個檔。價值島 2026-11-23 改寫成 Next.js 後不再提供 `assets/daily.js`，舊網址已失效。
+- `public/isle.js` 負責兩件事：把 `export const DAILY = { … }` 的物件字面值讀成資料（只認資料語法，不執行程式），以及把每則快訊對應到本站考點。價值島若改了檔名、匯出名稱或欄位，要改這個檔。
+- 考點對應：以考點關鍵字加上 `isle.js` 裡的時事用語對照表 `NEWS_TERMS` 比對標題、標籤與事實摘要（不比對「對估價的影響」）。對得不準時調整這張表。
+- 政策動態頁：「每日快訊」可切換四層並只看對應到考點的；「專題整理」列出價值島的專題與估價上的處理方式。選了科目時，兩者都只留對應到該科考點的內容。
+- 修法與考點整理：同考點且標題用語相符的價值島快訊，會列在該則下方。
+- 猜題頁：考點在價值島近 45 天有相關快訊時標示「📡 時事 N 則」，只作提示，不計入排序分數。
+- 讀取成功後會把資料存在瀏覽器（localStorage `isleCache`）；之後連不上時顯示存檔並註明日期，連存檔都沒有才只顯示前往價值島的連結。
 - 資料網址可在 `public/config.js` 以 `isleDataUrl` 覆寫。
-- 下方的「修法與考點整理」仍由 `db/seed/policies.json` 維護，法規修正以這一區與原始條文為準。
+- 「修法與考點整理」本身仍由 `db/seed/policies.json` 人工維護，法規修正以這一區與原始條文為準。
 
 ## 手寫答案照片上傳
 
