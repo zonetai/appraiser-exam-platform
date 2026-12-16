@@ -581,21 +581,26 @@
     const maxS = top[0]?.score || 1;
     app.innerHTML = `<h1>猜題 <span class="muted small">目標年度：${roc(p.target_year)}</span></h1>
       <div class="card"><div class="row"><label>科目<br><select id="pSubject">${proOptions(subject)}</select></label>
-        <div class="small muted">評分公式：近年出題頻率（0.8 年衰減）＋ 歷年總次數 ＋ 週期（連續 2–4 年未考的常考點）＋ 近兩年政策／修法熱度 ＋ 名師／人工猜題權重。分數僅供排序，不代表機率。</div></div></div>
-      <div class="card">${top.map((t, i) => `<div class="pred-row"><div class="rank">${i + 1}</div><div>
-          <div><a href="#/questions?subject=${subject}&topic=${t.topic_id}"><b>${esc(t.topic)}</b></a> ${t.policy_boost ? '<span class="tag amber">政策熱點</span>' : ''}${t.cycle_boost ? '<span class="tag purple">週期到了</span>' : ''}${t.manual.length ? '<span class="tag green">名師點名</span>' : ''}</div>
+        <div class="small muted">評分公式：近年出題頻率（0.8 年衰減）＋ 歷年總次數 ＋ 週期（連續 2–4 年未考的常考點）＋ 近兩年政策／修法熱度 ＋ 名師／人工猜題權重。分數僅供排序，不代表機率。「📡 時事」是價值島近 45 天的相關快訊數，只作提示，不計入分數。</div></div></div>
+      <div class="card">${top.map((t, i) => `<div class="pred-row" data-pred-topic="${t.topic_id}"><div class="rank">${i + 1}</div><div>
+          <div><a href="#/questions?subject=${subject}&topic=${t.topic_id}"><b>${esc(t.topic)}</b></a> ${t.policy_boost ? '<span class="tag amber">政策熱點</span>' : ''}${t.cycle_boost ? '<span class="tag purple">週期到了</span>' : ''}${t.manual.length ? '<span class="tag green">名師點名</span>' : ''}<span data-isle-hot></span></div>
           <div class="explain">歷年 ${t.total} 題，近期權重 ${t.recent}；${t.last_year ? `最近一次 ${roc(t.last_year)}（隔 ${t.gap} 年）` : '尚未考過'}${t.policies.length ? '；相關政策：' + t.policies.map((x) => `<a href="#/policies?focus=${x.id}">${esc(x.title)}</a>`).join('、') : ''}</div>
           ${t.manual.map((m) => `<div class="angle small" style="margin-top:.3rem;background:#f3fbf6;border-left:3px solid var(--green);padding:.3rem .6rem;border-radius:4px"><b>${esc(m.title)}</b>${m.rationale ? '：' + esc(m.rationale) : ''} <span class="muted">（${esc(m.basis || '')}）</span></div>`).join('')}
-          ${t.description ? `<div class="small muted">${esc(t.description)}</div>` : ''}</div>
+          ${t.description ? `<div class="small muted">${esc(t.description)}</div>` : ''}<div class="small" data-isle-news></div></div>
           <div><div class="bar amber"><span style="width:${t.score / maxS * 100}%"></span></div><div class="small right">${t.score}</div></div></div>`).join('') || '<p class="empty">尚無資料</p>'}
         ${p.unlinked_manual.length ? `<h3>其他猜題（未對應考點）</h3>${p.unlinked_manual.map((m) => `<div class="q-item"><b>${esc(m.title)}</b><div class="small muted">${esc(m.rationale || '')}</div></div>`).join('')}` : ''}</div>`;
     $('#pSubject').onchange = (e) => { location.hash = `#/predict?subject=${e.target.value}`; };
+    // 價值島近 45 天有相關快訊的考點標上「時事熱點」。只是提示，不改排序分數
+    loadIsle().then((d) => { app.querySelectorAll('[data-pred-topic]').forEach((row) => { const rel = isleByTopic(d, [Number(row.dataset.predTopic)]); if (!rel.length) return;
+      row.querySelector('[data-isle-hot]').innerHTML = `<span class="tag amber" title="價值島每日觀測近 45 天的相關快訊數">📡 時事 ${rel.length} 則</span>`;
+      row.querySelector('[data-isle-news]').innerHTML = `📡 價值島近期：${isleLinks(rel.slice(0, 2))}${rel.length > 2 ? ` <a href="#/policies?subject=${subject}">等 ${rel.length} 則 →</a>` : ''}`; }); }).catch(() => {});
   }
 
   // ---------- 價值島每日觀測 ----------
-  // 事務所製作的市場觀測站，每日自動更新。這裡在訪客開啟頁面時直接讀它的資料檔，
-  // 所以本站不必重新部署就會跟著更新；讀不到時只顯示連結，不影響其他功能。
-  const ISLE = { page: 'https://zonetai.com/value-isle/daily.html', data: ['https://zonetai.github.io/value-isle/assets/daily.js', 'https://zonetai.com/value-isle/assets/daily.js'] };
+  // 事務所製作的市場觀測站，每日自動更新。訪客開啟頁面時直接讀它 repo 裡的資料檔 data/daily.ts
+  // （解析與考點對應在 isle.js），所以本站不必重新部署就會跟著更新。
+  // 讀不到時改用上次存在瀏覽器裡的版本；連存檔都沒有才只顯示連結，不影響其他功能。
+  const ISLE = { page: 'https://zonetai.com/value-isle/daily', data: ['https://raw.githubusercontent.com/zonetai/value-isle/main/data/daily.ts', 'https://cdn.jsdelivr.net/gh/zonetai/value-isle@main/data/daily.ts'] };
   const ISLE_LAYERS = { policy: '政策氣候', ind: '個別條件', market: '市場潮位', intl: '國際海象' };
   const ISLE_ELECTION = /九合一|選舉|大選|政見/; // 候選人政見不是考試範圍，預設收起
   let islePromise = null;
@@ -603,48 +608,86 @@
     if (islePromise) return islePromise;
     const custom = window.APP_CONFIG && window.APP_CONFIG.isleDataUrl;
     const urls = custom ? [custom] : ISLE.data;
-    const stamp = new Date().toISOString().slice(0, 13).replace(/\D/g, ''); // 每小時換一次，避免讀到快取的舊檔
-    const tryLoad = (i) => new Promise((resolve, reject) => {
-      if (i >= urls.length) return reject(new Error('無法讀取價值島資料'));
-      const s = document.createElement('script'); let done = false;
-      const next = () => { if (done) return; done = true; clearTimeout(timer); s.remove(); tryLoad(i + 1).then(resolve, reject); };
-      const timer = setTimeout(next, 8000);
-      s.src = `${urls[i]}?t=${stamp}`; s.async = true; s.onerror = next;
-      s.onload = () => { if (done) return; if (window.DAILY && Array.isArray(window.DAILY.briefs)) { done = true; clearTimeout(timer); window.DAILY.briefs.sort((a, b) => String(b.d).localeCompare(String(a.d))); resolve(window.DAILY); } else next(); };
-      document.head.appendChild(s);
-    });
-    islePromise = tryLoad(0).catch((e) => { islePromise = null; throw e; });
+    const fetchOne = async (u) => {
+      const ctl = new AbortController(); const timer = setTimeout(() => ctl.abort(), 8000);
+      try { const res = await fetch(u, { signal: ctl.signal, cache: 'no-cache' }); if (!res.ok) throw new Error('HTTP ' + res.status); return window.Isle.parseDaily(await res.text()); }
+      finally { clearTimeout(timer); }
+    };
+    islePromise = (async () => {
+      let d = null;
+      for (const u of urls) { try { d = await fetchOne(u); break; } catch (e) { console.warn('價值島資料讀取失敗：' + u, e.message); } }
+      if (d) {
+        const text = (v) => (typeof v === 'string' ? v : '');
+        d = { updated: d.updated, briefs: d.briefs, topics: d.topics.map((t) => ({ id: text(t.id), layer: text(t.layer), title: t.title, date: text(t.date), status: text(t.status), summary: text(t.summary), appraiser: text(t.appraiser), watch: Array.isArray(t.watch) ? t.watch.filter((w) => typeof w === 'string') : [], archived: !!t.archived })) };
+        try { store.set('isleCache', { at: new Date().toISOString().slice(0, 10), d }); } catch (e) { /* 存不下就算了 */ }
+      } else {
+        const c = store.get('isleCache', null);
+        if (!c || !c.d || !Array.isArray(c.d.briefs)) throw new Error('無法讀取價值島資料');
+        d = c.d; d.stale = c.at || true;
+      }
+      // 每則快訊、每個專題對應到本站考點，供科目篩選、猜題與修法整理連動
+      const all = await api('/topics'); const subj = Object.fromEntries(state.subjects.map((s) => [s.id, s]));
+      const match = window.Isle.makeMatcher(all);
+      const toExam = (x) => match(x).map((m) => ({ id: m.id, name: m.name, terms: m.terms, subject_code: subj[m.subject_id]?.code, subject_name: subj[m.subject_id]?.name }));
+      d.briefs.forEach((x) => { x.exam = toExam(x); });
+      d.topics.forEach((t) => { t.exam = toExam({ tag: t.title, t: t.title, s: t.status + '　' + t.summary }); });
+      return d;
+    })().catch((e) => { islePromise = null; throw e; });
     return islePromise;
   }
   const safeUrl = (u) => (/^https?:\/\//i.test(u || '') ? u : '');
+  const examTags = (list) => (list && list.length ? `<div class="small" style="margin-top:.3rem">🎯 相關考點：${list.map((x) => `<a class="tag clickable" href="#/questions?subject=${x.subject_code}&topic=${x.id}" title="${esc(x.subject_name || '')}・點擊看這個考點的歷年試題">${esc(x.name)}</a>`).join('')}</div>` : '');
   const isleItem = (b) => { const u = safeUrl(b.url); return `<div class="tl-item"><div class="date">${esc(b.d)} <span class="tag green">${esc(ISLE_LAYERS[b.layer] || b.layer)}</span> ${b.tag ? `<span class="tag">${esc(b.tag)}</span>` : ''}</div>
       <div class="title">${esc(b.t)}</div><div class="small">${esc(b.s || '')}</div>
-      ${b.i ? `<div class="angle">📐 對估價的影響：${esc(b.i)}</div>` : ''}
+      ${b.i ? `<div class="angle">📐 對估價的影響：${esc(b.i)}</div>` : ''}${examTags(b.exam)}
       <div class="small muted">${u ? `<a href="${esc(u)}" target="_blank" rel="noopener">${esc(b.src || '來源')} ↗</a>` : esc(b.src || '')}</div></div>`; };
-  async function renderIsle() {
+  const isleTopic = (t) => `<div class="tl-item"><div class="date">${esc(t.date)} <span class="tag green">${esc(ISLE_LAYERS[t.layer] || t.layer)}</span></div>
+      <div class="title"><a href="${ISLE.page}#${encodeURIComponent(t.id)}" target="_blank" rel="noopener">${esc(t.title)} ↗</a></div>
+      ${t.status ? `<div class="small"><b>目前進度：</b>${esc(t.status)}</div>` : ''}<div class="small">${esc(t.summary)}</div>
+      ${t.appraiser ? `<div class="angle">📐 估價上怎麼看：${esc(t.appraiser)}</div>` : ''}
+      ${t.watch.length ? `<div class="small muted">後續觀察：${t.watch.map(esc).join('；')}</div>` : ''}${examTags(t.exam)}</div>`;
+  // subject：政策動態頁選了科目時，只留對應到該科考點的快訊與專題
+  async function renderIsle(subject) {
     const link = `<a href="${ISLE.page}" target="_blank" rel="noopener">價值島每日觀測 ↗</a>`;
     let d;
     try { d = await loadIsle(); } catch (e) { const b = $('#isleBox'); if (b) b.innerHTML = `<h2 style="margin-top:0">📡 最新動態</h2><p class="small muted">暫時讀不到價值島的資料，請直接前往 ${link}。</p>`; return; }
-    let layer = store.get('isleLayer', 'policy'); let elect = store.get('isleElection', false); let more = false;
+    const subj = subject ? state.subjects.find((s) => s.code === subject) : null;
+    let view = store.get('isleView', 'briefs'); let layer = store.get('isleLayer', 'policy'); let elect = store.get('isleElection', false); let only = store.get('isleExamOnly', false); let more = false;
+    const fits = (x) => (subj ? x.exam.some((e) => e.subject_code === subj.code) : !only || x.exam.length > 0);
     const draw = () => {
       const box = $('#isleBox'); if (!box) return; // 已離開此頁
-      const inLayer = d.briefs.filter((b) => layer === 'all' || b.layer === layer);
+      const base = d.briefs.filter(fits);
+      const inLayer = base.filter((b) => layer === 'all' || b.layer === layer);
       const hidden = inLayer.filter((b) => ISLE_ELECTION.test(b.tag || '')).length;
       const all = elect ? inLayer : inLayer.filter((b) => !ISLE_ELECTION.test(b.tag || ''));
       const rows = more ? all : all.slice(0, 8);
-      const chip = (k, name) => `<button class="btn btn-sm ${layer === k ? 'btn-primary' : ''}" data-isle="${k}">${name}（${d.briefs.filter((b) => k === 'all' || b.layer === k).length}）</button>`;
-      box.innerHTML = `<div class="flex between"><h2 style="margin-top:0">📡 最新動態 <span class="muted small">價值島每日觀測・${esc(d.updated || '')} 更新</span></h2><span class="small">${link}</span></div>
-        <p class="small muted">由中泰不動產智庫每日整理，每則附「對估價的影響」與出處，保留近 45 天。這是時事觀測，用來掌握命題背景；法規以下方「修法與考點整理」及原始條文為準。</p>
-        <div class="flex" style="flex-wrap:wrap;gap:.4rem">${chip('policy', '政策氣候')}${chip('ind', '個別條件')}${chip('market', '市場潮位')}${chip('intl', '國際海象')}${chip('all', '全部')}
+      const live = d.topics.filter((t) => !t.archived && fits(t)); const old = d.topics.filter((t) => t.archived && fits(t));
+      const chip = (k, name) => `<button class="btn btn-sm ${layer === k ? 'btn-primary' : ''}" data-isle="${k}">${name}（${base.filter((b) => k === 'all' || b.layer === k).length}）</button>`;
+      const tab = (k, name) => `<button class="btn btn-sm ${view === k ? 'btn-primary' : ''}" data-isle-view="${k}">${name}</button>`;
+      const briefs = `<div class="flex" style="flex-wrap:wrap;gap:.4rem">${chip('policy', '政策氣候')}${chip('ind', '個別條件')}${chip('market', '市場潮位')}${chip('intl', '國際海象')}${chip('all', '全部')}
+          ${subj ? '' : `<label class="small"><input type="checkbox" id="isleOnly" ${only ? 'checked' : ''}> 只看對應到考點的</label>`}
           ${hidden ? `<label class="small"><input type="checkbox" id="isleElect" ${elect ? 'checked' : ''}> 顯示選舉政見（${hidden} 則）</label>` : ''}</div>
         <div class="timeline" style="margin-top:.6rem">${rows.map(isleItem).join('') || '<p class="empty">這個分類目前沒有快訊</p>'}</div>
         ${all.length > rows.length ? `<p class="right small"><a href="#" id="isleMore">顯示其餘 ${all.length - rows.length} 則 ↓</a></p>` : ''}`;
+      const topics = `<p class="small muted">專題是價值島把同一件事的來龍去脈整理在一起，並寫出估價上的處理方式，適合拿來準備申論題的時事背景。點標題可到價值島看完整內容與出處。</p>
+        <div class="timeline">${live.map(isleTopic).join('') || '<p class="empty">目前沒有符合的專題</p>'}</div>
+        ${old.length ? `<p class="small muted">較早的專題：${old.map((t) => `<a href="${ISLE.page}#${encodeURIComponent(t.id)}" target="_blank" rel="noopener">${esc(t.title)} ↗</a>`).join('、')}</p>` : ''}`;
+      box.innerHTML = `<div class="flex between"><h2 style="margin-top:0">📡 最新動態 <span class="muted small">價值島每日觀測・${esc(d.updated || '')} 更新</span></h2><span class="small">${link}</span></div>
+        ${d.stale ? `<p class="small" style="color:#8c2b27">暫時連不上價值島，以下是這台裝置${d.stale === true ? '上次' : ' ' + esc(d.stale) + ' '}存下的版本。</p>` : ''}
+        <p class="small muted">由中泰不動產智庫每日整理，每則附「對估價的影響」與出處，保留近 45 天；本站另外替每則標上相關考點。這是時事觀測，用來掌握命題背景；法規以下方「修法與考點整理」及原始條文為準。${subj ? `目前只顯示對應到「${esc(subj.name)}」考點的內容。` : ''}</p>
+        <div class="flex" style="gap:.4rem;margin-bottom:.6rem">${tab('briefs', `每日快訊（${base.length}）`)}${tab('topics', `專題整理（${live.length}）`)}</div>
+        ${view === 'topics' ? topics : briefs}`;
+      box.querySelectorAll('[data-isle-view]').forEach((b) => { b.onclick = () => { view = b.dataset.isleView; store.set('isleView', view); draw(); }; });
       box.querySelectorAll('[data-isle]').forEach((b) => { b.onclick = () => { layer = b.dataset.isle; more = false; store.set('isleLayer', layer); draw(); }; });
+      if ($('#isleOnly')) $('#isleOnly').onchange = (e) => { only = e.target.checked; more = false; store.set('isleExamOnly', only); draw(); };
       if ($('#isleElect')) $('#isleElect').onchange = (e) => { elect = e.target.checked; store.set('isleElection', elect); draw(); };
       if ($('#isleMore')) $('#isleMore').onclick = (e) => { e.preventDefault(); more = true; draw(); };
     };
     draw();
   }
+  // 某個考點在價值島近期有哪些快訊（猜題、修法整理用）
+  const isleByTopic = (d, ids) => d.briefs.filter((b) => !ISLE_ELECTION.test(b.tag || '') && b.exam.some((x) => ids.includes(x.id)));
+  const isleLinks = (list) => list.map((b) => { const u = safeUrl(b.url); const label = `${esc(b.d.slice(5))} ${esc(b.t)}`; return u ? `<a href="${esc(u)}" target="_blank" rel="noopener">${label} ↗</a>` : label; }).join('；');
 
   // ---------- 政策動態 ----------
   async function policies(_, params) {
@@ -658,15 +701,17 @@
       <div class="card"><div class="row"><label>科目<br><select id="poSubject">${subjectOptions(subject)}</select></label>
         <label>類別<br><select id="poCat"><option value="">全部</option>${cats.map((c) => `<option value="${esc(c.category)}" ${c.category === cat ? 'selected' : ''}>${esc(c.category || '未分類')}（${c.n}）</option>`).join('')}</select></label>
         <label>關鍵字<br><input id="poQ" value="${esc(q)}"></label><button class="btn btn-primary" id="poGo">篩選</button></div>
-        <p class="small muted">每則附「可能考點」。考前請重點看近 18 個月且與你弱科相關的項目；標示「待查證」者請自行確認原始公文。</p></div>
+        <p class="small muted">每則附「可能考點」。考前請重點看近 18 個月且與你弱科相關的項目；標示「待查證」者請自行確認原始公文。這份整理由本站人工更新，較新的時事請看上方價值島；同一考點在價值島近期有快訊時，會列在該則下方。</p></div>
       <div class="card"><div class="timeline">${rows.map((p) => `<div class="tl-item" id="p${p.id}" style="${String(p.id) === focus ? 'background:#fffbe6;border-radius:8px;padding:.4rem .6rem;margin-left:-.6rem' : ''}">
           <div class="date">${esc(p.date)} ${p.category ? `<span class="tag">${esc(p.category)}</span>` : ''} ${p.verified ? '' : '<span class="tag red">待查證</span>'} ${(p.subject_names || '').split('、').filter(Boolean).map((s) => `<span class="tag green">${esc(s)}</span>`).join('')}</div>
           <div class="title">${esc(p.title)}</div><div class="small">${esc(p.summary || '')}</div>
           ${p.exam_angle ? `<div class="angle">🎯 可能考點：${esc(p.exam_angle)}</div>` : ''}
-          <div class="small muted">${p.topic_names ? '考點：' + esc(p.topic_names) + '　' : ''}${p.source_url ? `<a href="${esc(p.source_url)}" target="_blank" rel="noopener">${esc(p.source_name || '來源')} ↗</a>` : esc(p.source_name || '')}</div></div>`).join('') || '<p class="empty">沒有符合的資料</p>'}</div></div>`;
+          <div class="small muted">${p.topic_names ? '考點：' + esc(p.topic_names) + '　' : ''}${p.source_url ? `<a href="${esc(p.source_url)}" target="_blank" rel="noopener">${esc(p.source_name || '來源')} ↗</a>` : esc(p.source_name || '')}</div><div class="small" data-isle-rel="${p.id}"></div></div>`).join('') || '<p class="empty">沒有符合的資料</p>'}</div></div>`;
     $('#poGo').onclick = () => { location.hash = `#/policies?${new URLSearchParams({ ...($('#poSubject').value && { subject: $('#poSubject').value }), ...($('#poCat').value && { category: $('#poCat').value }), ...($('#poQ').value && { q: $('#poQ').value }) })}`; };
     if (focus) setTimeout(() => $(`#p${focus}`)?.scrollIntoView({ block: 'center' }), 50);
-    renderIsle(); // 不等它：價值島讀取較慢或失敗時，下方的修法整理照常可用
+    renderIsle(subject); // 不等它：價值島讀取較慢或失敗時，下方的修法整理照常可用
+    loadIsle().then((d) => { rows.forEach((p) => { const el = document.querySelector(`[data-isle-rel="${p.id}"]`); // 同考點還不夠（一則修法常掛好幾個考點）：快訊命中的用語要出現在這則整理的標題才列出
+      const rel = isleByTopic(d, p.topic_ids || []).filter((b) => b.exam.some((x) => (p.topic_ids || []).includes(x.id) && x.terms.some((k) => p.title.includes(k)))).slice(0, 3); if (el && rel.length) el.innerHTML = `📡 同考點的近期時事（價值島）：${isleLinks(rel)}`; }); }).catch(() => {});
   }
 
   // ---------- 法規 ----------
@@ -838,7 +883,7 @@
         <li><b>補習班答案</b>：補習班考後解答屬各機構著作，本站每題提供原始連結與少數「解題要點」摘要，不整篇轉載。</li>
         <li><b>得分要點</b>：本站依現行法規與通說為每題撰寫的原創評分依據，非考選部或補習班公布之標準答案。</li>
         <li><b>法規</b>：以全國法規資料庫為準，本站僅收錄常考重點條文。</li>
-        <li><b>政策動態</b>：整理自內政部、財政部、中央銀行、公會公告與新聞。標示「待查證」者請自行確認原始文件。</li>
+        <li><b>政策動態</b>：最新時事與專題連動中泰不動產智庫的「價值島每日觀測」，每日更新，本站另外替每則標上相關考點（依用語自動比對，僅供參考）。「修法與考點整理」則由本站整理自內政部、財政部、中央銀行、公會公告與新聞，標示「待查證」者請自行確認原始文件。</li>
         <li><b>猜題</b>：系統依出題頻率、週期與政策熱度計算排序，加上人工／名師猜題，僅供規劃讀書優先順序。</li></ul>
         <h2>如何擴充資料</h2>
         <p class="small">所有資料來自 <code>db/seed/*.json</code>，修改後執行 <code>npm run init</code> 重新匯入（學習紀錄不會被清除）。抓取考選部試題：<code>npm run fetch:moex</code>。詳見 README.md。</p></div>`;
