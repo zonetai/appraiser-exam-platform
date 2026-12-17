@@ -46,6 +46,23 @@
   const defaultPro = () => proSubjects()[0]?.code;
   const qLink = (q, label) => `<a href="#/question/${q.id}">${label ?? `${roc(q.year)} ${esc(q.subject_name || '')} 第${q.question_no}題`}</a>`;
 
+  // ---------- 匿名瀏覽統計 ----------
+  // 每換一頁送一筆「哪一頁」給 supabase/functions/track，用來看每天多少人來、哪些頁面常被看。
+  // 不用 cookie，不送題目、作答或任何個人資料；本機開發（localhost）不送。來源網站只在進站第一頁送網域。
+  let lastTrack = { path: null, at: 0 }; let landed = false;
+  function track() {
+    const c = window.APP_CONFIG || {};
+    if (!c.trackEndpoint || (/^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname) && !c.trackLocal)) return;
+    const path = '/' + location.hash.replace(/^#\/?/, '').split('?')[0];
+    const now = Date.now();
+    if (path === lastTrack.path && now - lastTrack.at < 30 * 60000) return; // 同一頁重新整理畫面不重複計
+    lastTrack = { path, at: now };
+    const body = { path };
+    if (!landed) { landed = true; try { const r = document.referrer ? new URL(document.referrer) : null; if (r && r.host !== location.host) body.ref = r.hostname; } catch (e) { /* 沒有來源 */ } }
+    // text/plain 是「簡單請求」，瀏覽器不必先送一次預檢
+    try { fetch(c.trackEndpoint, { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify(body), keepalive: true, credentials: 'omit' }).catch(() => {}); } catch (e) { /* 統計失敗不影響使用 */ }
+  }
+
   // ---------- 路由 ----------
   const routes = {
     '': home, questions, question, mock, plan, guide, analysis, predict, me, laws, law, policies, resources, schools, about, search,
@@ -58,6 +75,7 @@
     document.querySelectorAll('.sidebar a').forEach((a) => a.classList.toggle('active', a.dataset.route === base));
     $('#sidebar').classList.remove('open');
     const fn = routes[base] || notFound;
+    track();
     app.innerHTML = '<div class="loading">載入中…</div>';
     try { await fn(rest.map((x) => x.split('?')[0]), params); } catch (e) { app.innerHTML = `<div class="card"><h1>發生錯誤</h1><p class="muted">${esc(e.message)}</p></div>`; }
     window.scrollTo(0, 0);
@@ -884,6 +902,7 @@
         <li><b>得分要點</b>：本站依現行法規與通說為每題撰寫的原創評分依據，非考選部或補習班公布之標準答案。</li>
         <li><b>法規</b>：以全國法規資料庫為準，本站僅收錄常考重點條文。</li>
         <li><b>政策動態</b>：最新時事與專題連動中泰不動產智庫的「價值島每日觀測」，每日更新，本站另外替每則標上相關考點（依用語自動比對，僅供參考）。「修法與考點整理」則由本站整理自內政部、財政部、中央銀行、公會公告與新聞，標示「待查證」者請自行確認原始文件。</li>
+        <li><b>瀏覽統計</b>：本站會匿名記錄各頁面的瀏覽次數、來源網站的網域與裝置類型（手機或電腦），用來了解哪些內容有人用。不使用 cookie、不儲存 IP 位址，也不記錄你的作答與成績；學習紀錄仍只存在你自己的瀏覽器。</li>
         <li><b>猜題</b>：系統依出題頻率、週期與政策熱度計算排序，加上人工／名師猜題，僅供規劃讀書優先順序。</li></ul>
         <h2>如何擴充資料</h2>
         <p class="small">所有資料來自 <code>db/seed/*.json</code>，修改後執行 <code>npm run init</code> 重新匯入（學習紀錄不會被清除）。抓取考選部試題：<code>npm run fetch:moex</code>。詳見 README.md。</p></div>`;
