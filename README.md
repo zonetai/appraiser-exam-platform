@@ -163,3 +163,15 @@ supabase secrets set ANTHROPIC_API_KEY=<金鑰> --project-ref <專案代碼>
 - 照片只轉送辨識，本站與函式都不儲存；學習紀錄只存文字。
 - 辨識另計次數，預設每 IP 每小時 12 次（`OCR_HOURLY_LIMIT_PER_IP`）；模型可用 `OCR_MODEL` 另外指定。
 - 看不清楚的字會以「□」標示，批改前應先核對。
+
+## 匿名瀏覽統計
+
+網站每換一頁，會送一筆「哪一頁」到 Supabase 專案 Zonetai_center 的 Edge Function `track`（原始碼在 `supabase/functions/track`），寫進資料庫的 `exam.pageviews`。資料表與檢視的定義在 `supabase/migrations/20261217_exam_pageviews.sql`。
+
+- 記錄內容：臺北時間日期、站內頁面（如 `/policies`、`/question/236`）、當日訪客代碼、來源網站的網域（只記進站第一頁）、裝置類型。
+- 不用 cookie、不存 IP。訪客代碼是「日期＋IP＋瀏覽器」經金鑰雜湊後取前 16 碼：同一人當天算一位，隔天換新代碼，無法還原成 IP，也無法跨日追蹤同一人。
+- 不記錄題目內容、作答、成績；學習紀錄仍只在訪客自己的瀏覽器。
+- 爬蟲（依 User-Agent 判斷）不計；來源網域不是本站的請求一律拒絕；每個 IP 每小時最多 300 筆。本機開發（localhost）不送。
+- `exam` 是獨立的 schema，沒有開放給 API；Zonetai_center 的 `public` 由中樞應用程式管理，這裡沒有動它。
+- 看數據：Supabase 後台 → Table Editor → 左上 schema 選 `exam` → `stats_daily`（每日訪客與瀏覽次數）、`stats_pages`（近 30 天各頁面）、`stats_referrers`（近 30 天來源）。
+- 停用：把 `public/config.js` 的 `trackEndpoint` 留空後重新部署。

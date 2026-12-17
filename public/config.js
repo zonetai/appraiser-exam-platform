@@ -3,4 +3,6 @@
 window.APP_CONFIG = {
   aiEndpoint: 'https://snyjmzwrgtupbutoppqf.supabase.co/functions/v1/grade',
   aiAnonKey: '',
+  // 匿名瀏覽統計（supabase/functions/track）。留空就不送。
+  trackEndpoint: 'https://snyjmzwrgtupbutoppqf.supabase.co/functions/v1/track',
 };
